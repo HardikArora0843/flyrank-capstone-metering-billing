@@ -1124,6 +1124,4 @@ npm start
 
 ---
 
-## 32. License
 
-[MIT License](LICENSE) — Copyright (c) 2026 FlyRank AI Intern.
