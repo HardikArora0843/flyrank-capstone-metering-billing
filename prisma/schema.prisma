@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id          String        @id @default(uuid())
+  name        String
+  email       String        @unique
+  apiKey      String        @unique
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  subscription Subscription?
+  usageEvents UsageEvent[]
+
+  @@index([apiKey])
+}
+
+model Plan {
+  id                String         @id @default(uuid())
+  name              String         @unique // "FREE" | "PRO"
+  monthlyApiQuota   Int            // e.g. 1,000 for FREE, 50,000 for PRO
+  monthlyTokenQuota Int            // e.g. 100,000 for FREE, 5,000,000 for PRO
+  priceCents        Int            @default(0) // e.g. 0 for FREE, 4900 for PRO ($49.00)
+  currency          String         @default("USD")
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  subscriptions     Subscription[]
+}
+
+model Subscription {
+  id                   String   @id @default(uuid())
+  tenantId             String   @unique
+  tenant               Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planId               String
+  plan                 Plan     @relation(fields: [planId], references: [id])
+  stripeCustomerId     String?
+  stripeSubscriptionId String?  @unique
+  status               String   @default("active") // "active", "past_due", "canceled", "incomplete"
+  currentPeriodStart   DateTime @default(now())
+  currentPeriodEnd     DateTime
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([stripeCustomerId])
+}
+
+model UsageEvent {
+  id                String   @id @default(uuid())
+  tenantId          String
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type              String   // "API_CALL" | "AI_TOKEN"
+  quantity          Int      // Total billable units
+  inputTokens       Int      @default(0)
+  cachedInputTokens Int      @default(0)
+  outputTokens      Int      @default(0)
+  reasoningTokens   Int      @default(0)
+  costMicroCents    Int      @default(0) // Integer micro-cents ($0.01 = 10,000 micro-cents)
+  idempotencyKey    String
+  responsePayload   String?  // Exact JSON payload saved for idempotent response mirroring
+  timestamp         DateTime @default(now())
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, timestamp])
+  @@index([tenantId, type, timestamp])
+}
+
+model StripeEvent {
+  id            String   @id @default(uuid())
+  stripeEventId String   @unique
+  eventType     String
+  status        String   @default("processed") // "processed" | "failed"
+  payload       String?
+  processedAt   DateTime @default(now())
+
+  @@index([stripeEventId])
+}
+
+model Job {
+  id          String    @id @default(uuid())
+  type        String    // "USAGE_ROLLUP" | "QUOTA_ALERT"
+  payload     String    // JSON string
+  status      String    @default("PENDING") // "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED"
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  lastError   String?
+  runAt       DateTime  @default(now())
+  lockedAt    DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, runAt])
+}

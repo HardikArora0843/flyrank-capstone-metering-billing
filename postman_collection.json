@@ -1,0 +1,460 @@
+{
+  "info": {
+    "_postman_id": "flyrank-usage-metering-billing-v1",
+    "name": "FlyRank Usage Metering & Billing Engine API",
+    "description": "Comprehensive Postman collection for testing the FlyRank AI Capstone: Usage Metering & Billing Engine. Includes Authentication, Idempotent Generation, Quotas, Stripe Checkout, Webhooks, Usage Queries, and Background Jobs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "fr_test_fresh_free_key_11111",
+      "type": "string"
+    },
+    {
+      "key": "nearQuotaApiKey",
+      "value": "fr_test_near_quota_key_22222",
+      "type": "string"
+    },
+    {
+      "key": "exhaustedApiKey",
+      "value": "fr_test_exhausted_key_33333",
+      "type": "string"
+    },
+    {
+      "key": "pastDueApiKey",
+      "value": "fr_test_lapsed_sub_key_55555",
+      "type": "string"
+    },
+    {
+      "key": "proApiKey",
+      "value": "fr_test_pro_tier_key_44444",
+      "type": "string"
+    },
+    {
+      "key": "jwtToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tenantId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. System Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Verifies that the backend server is running and healthy."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Authentication",
+      "item": [
+        {
+          "name": "Register New Tenant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.success && jsonData.data) {",
+                  "    pm.collectionVariables.set('jwtToken', jsonData.data.token);",
+                  "    pm.collectionVariables.set('apiKey', jsonData.data.tenant.apiKey);",
+                  "    pm.collectionVariables.set('tenantId', jsonData.data.tenant.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Demo Organization\",\n  \"email\": \"demo.org@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            },
+            "description": "Registers a new tenant organization and automatically initializes an active FREE subscription."
+          }
+        },
+        {
+          "name": "Login with API Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.success && jsonData.data) {",
+                  "    pm.collectionVariables.set('jwtToken', jsonData.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"apiKey\": \"{{apiKey}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "Exchanges an API key for a signed JWT token."
+          }
+        },
+        {
+          "name": "Get Current Tenant Context (Me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Returns authenticated tenant details, API key, and active subscription plan."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Usage Metering & Generation",
+      "item": [
+        {
+          "name": "Billable AI Generation (POST /generate)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-gen-key-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prompt\": \"Summarize quarterly revenue growth across all sectors\",\n  \"model\": \"flyrank-simulated-llm-v1\",\n  \"inputTokens\": 1000,\n  \"cachedInputTokens\": 500,\n  \"outputTokens\": 250,\n  \"reasoningTokens\": 100\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["generate"]
+            },
+            "description": "Simulates billable AI generation. Pre-checks quota, calculates integer token cost, and records usage event with Idempotency-Key."
+          }
+        },
+        {
+          "name": "Idempotent Retry (Exact Same Key)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-gen-key-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prompt\": \"Summarize quarterly revenue growth across all sectors\",\n  \"model\": \"flyrank-simulated-llm-v1\",\n  \"inputTokens\": 1000,\n  \"cachedInputTokens\": 500,\n  \"outputTokens\": 250,\n  \"reasoningTokens\": 100\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["generate"]
+            },
+            "description": "Retrying with the same Idempotency-Key returns the cached response with header X-Idempotency-Replay: true without double-counting."
+          }
+        },
+        {
+          "name": "Direct Usage Metering (POST /meter)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-meter-key-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"API_CALL\",\n  \"quantity\": 5,\n  \"metadata\": {\n    \"service\": \"search-indexing\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/meter",
+              "host": ["{{baseUrl}}"],
+              "path": ["meter"]
+            },
+            "description": "Records direct billable API calls or AI token usage."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Quota Boundary Scenarios",
+      "item": [
+        {
+          "name": "Near Quota - Hit Exact Limit (1000/1000 calls)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{nearQuotaApiKey}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-exact-boundary-key-1000"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inputTokens\": 10,\n  \"outputTokens\": 10\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["generate"]
+            },
+            "description": "Tenant 2 has 999 calls seeded. This 1 call reaches exactly 1000/1000 (allowed with HTTP 200)."
+          }
+        },
+        {
+          "name": "Exceeded Quota - Block with 429 Too Many Requests",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{exhaustedApiKey}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-over-quota-key-1001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inputTokens\": 10,\n  \"outputTokens\": 10\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["generate"]
+            },
+            "description": "Tenant 3 has 1000 calls seeded. Any subsequent call is rejected with HTTP 429 and Retry-After header."
+          }
+        },
+        {
+          "name": "Past Due Subscription - Block with 402 Payment Required",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{pastDueApiKey}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-past-due-key"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inputTokens\": 10,\n  \"outputTokens\": 10\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["generate"]
+            },
+            "description": "Tenant 5 has subscription status 'past_due'. Requests return HTTP 402 Payment Required."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Usage Read & Reporting",
+      "item": [
+        {
+          "name": "Get Current Monthly Usage (GET /usage)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/usage",
+              "host": ["{{baseUrl}}"],
+              "path": ["usage"]
+            },
+            "description": "Retrieves the authenticated tenant's monthly usage totals, quota limits, remaining balances, percentage used, and cost breakdown."
+          }
+        },
+        {
+          "name": "List Recent Usage Events (GET /usage/events)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/usage/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["usage", "events"]
+            },
+            "description": "Returns the last 50 usage events recorded for this tenant with strict isolation."
+          }
+        },
+        {
+          "name": "Trigger Usage Rollup Background Job",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/usage/rollup-job",
+              "host": ["{{baseUrl}}"],
+              "path": ["usage", "rollup-job"]
+            },
+            "description": "Enqueues an asynchronous USAGE_ROLLUP background job in the SQLite queue."
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Billing & Stripe Test Mode",
+      "item": [
+        {
+          "name": "List Available Plans",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/billing/plans",
+              "host": ["{{baseUrl}}"],
+              "path": ["billing", "plans"]
+            },
+            "description": "Lists all available subscription tiers (FREE and PRO) with limits and pricing."
+          }
+        },
+        {
+          "name": "Create Stripe Checkout Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-api-key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"successUrl\": \"https://example.com/billing/success?session_id={CHECKOUT_SESSION_ID}\",\n  \"cancelUrl\": \"https://example.com/billing/cancel\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/billing/create-checkout-session",
+              "host": ["{{baseUrl}}"],
+              "path": ["billing", "create-checkout-session"]
+            },
+            "description": "Generates a hosted Stripe Checkout URL for upgrading the tenant to the PRO plan."
+          }
+        }
+      ]
+    }
+  ]
+}
