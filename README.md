@@ -6,15 +6,6 @@
 
 ---
 
-## Important System Notice
-
-> **THIS IS A BACKEND-ONLY REST API SERVICE.**
-> 
-> There is **no frontend UI**, HTML dashboard, React/Vue app, or admin panel. 
-> Evaluators, developers, and clients interact with the service exclusively through **HTTP REST APIs** using **Windows Terminal (PowerShell / curl)**, **Postman**, or the automated **Jest test suite**.
-
----
-
 ## Table of Contents
 1. [Project Overview & Problem Statement](#1-project-overview--problem-statement)
 2. [Feature Overview](#2-feature-overview)
